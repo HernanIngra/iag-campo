@@ -303,7 +303,7 @@
 <body>
 
 <header>
-  <a class="ir-inicio" href="index.html?v=51" title="Volver al inicio">⌂ Inicio</a>
+  <a class="ir-inicio" href="index.html?v=52" title="Volver al inicio">⌂ Inicio</a>
   <h1>Stock y Órdenes de Trabajo</h1>
   <p>Prototipo · datos en este navegador</p>
   <span class="spacer"></span>
@@ -459,6 +459,16 @@
           <input type="text" id="ot-variedad" placeholder="Ej. DM75i75" />
           <div class="fu">Viene de la planificación; al confirmar la siembra, el lote pasa a tener este cultivo</div>
         </div>
+        <div class="field" id="campo-surco" style="display:none">
+          <label class="fl">Distancia entre surcos <span class="fu">cm · siembra</span></label>
+          <input type="number" id="ot-surco" min="0" step="0.5" />
+          <div class="fu">Para pasar plantas por metro a plantas por ha</div>
+        </div>
+        <div class="field" id="campo-logro" style="display:none">
+          <label class="fl">Logro de plantas <span class="fu">% · siembra</span></label>
+          <input type="number" id="ot-logro" min="1" max="100" step="1" />
+          <div class="fu">Semillas que llegan a planta (germinación × emergencia). Con 90%, 100 semillas dan 90 plantas</div>
+        </div>
         <div class="field" id="campo-mojado">
           <label class="fl">Mojado <span class="fu">l/ha</span></label>
           <input type="number" id="ot-mojado" value="80" min="0" step="1" />
@@ -535,7 +545,7 @@
       <div class="block-header">
         <div class="block-num">4</div>
         <div>
-          <div class="block-title">Resumen de la aplicación</div>
+          <div class="block-title" id="ot-resumen-tit">Resumen de la aplicación</div>
         </div>
       </div>
       <div class="grid g3">
@@ -1038,20 +1048,20 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
 <!-- Registro Nacional de Terapéutica Vegetal (SENASA).
      Los genera tools/fetch_senasa_catalogo.py. Si no están,
      el módulo sigue andando con el catálogo semilla. -->
-<script src="usuario.js?v=51"></script>
-<script src="campania.js?v=51"></script>
-<script src="stock-externo.js?v=51"></script>
-<script src="vendor/jspdf/jspdf.umd.min.js?v=51"></script>
-<script src="vendor/jspdf/jspdf.plugin.autotable.min.js?v=51"></script>
-<script src="lotes-tarpuy.js?v=51" onerror="window.LOTES_FALTA=true"></script>
-<script src="aplicaciones-tarpuy.js?v=51" onerror="window.APLIC_FALTA=true"></script>
-<script src="campos-tarpuy.js?v=51"></script>
-<script src="senasa-catalogo.js?v=51" onerror="window.SENASA_FALTA=true"></script>
-<script src="senasa-dosis.js?v=51" onerror="window.SENASA_DOSIS_FALTA=true"></script>
+<script src="usuario.js?v=52"></script>
+<script src="campania.js?v=52"></script>
+<script src="stock-externo.js?v=52"></script>
+<script src="vendor/jspdf/jspdf.umd.min.js?v=52"></script>
+<script src="vendor/jspdf/jspdf.plugin.autotable.min.js?v=52"></script>
+<script src="lotes-tarpuy.js?v=52" onerror="window.LOTES_FALTA=true"></script>
+<script src="aplicaciones-tarpuy.js?v=52" onerror="window.APLIC_FALTA=true"></script>
+<script src="campos-tarpuy.js?v=52"></script>
+<script src="senasa-catalogo.js?v=52" onerror="window.SENASA_FALTA=true"></script>
+<script src="senasa-dosis.js?v=52" onerror="window.SENASA_DOSIS_FALTA=true"></script>
 <!-- Cultivares INASE, lo genera tools/build_semillas_catalogo.py -->
-<script src="semillas-catalogo.js?v=51" onerror="window.INASE_FALTA=true"></script>
-<script src="hojas.js?v=51"></script>
-<script src="nube.js?v=51"></script>
+<script src="semillas-catalogo.js?v=52" onerror="window.INASE_FALTA=true"></script>
+<script src="hojas.js?v=52"></script>
+<script src="nube.js?v=52"></script>
 
 <script>
 (function () {
@@ -2278,6 +2288,13 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       if (!r || !r.ok) throw new Error(r && /acci[oó]n desconocida/.test(r.error || "") ? "version" : (r && r.error) || "sin respuesta");
       const x = window.IAgStockExterno.leer(r.valores);
       if (!x.productos.length) throw new Error(x.error || "la planilla no tiene productos");
+      // La pestaña «Semillas» (30/11), si el Apps Script ya la manda
+      if (Array.isArray(r.semillas)) {
+        const sm = window.IAgStockExterno.leer(r.semillas, { semillas: true });
+        const ya = new Set(x.productos.map((p) => slug(p.nombre)));
+        sm.productos.forEach((p) => { if (!ya.has(slug(p.nombre))) x.productos.push(p); });
+        sm.depositos.forEach((d) => { if (x.depositos.indexOf(d) === -1) x.depositos.push(d); });
+      }
       EXT = { leido: new Date().toISOString(), actualizado: r.actualizado || "", nombre: r.nombre || "Stock Tarpuy",
               depositos: x.depositos, productos: x.productos };
       try { localStorage.setItem(EXT_KEY, JSON.stringify(EXT)); } catch (e) { /* queda en memoria */ }
@@ -2505,7 +2522,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   function unidadesDosis(prod) {
     if (!prod) return ["l/ha"];
     if (esSemilla(prod)) {
-      const u = [];
+      const u = ["plantas/m", "plantas/ha"];
       if (prod.unidad === "bolsa") {
         u.push("bolsas/ha");
         if (num(prod.semBolsa) > 0) u.push("semillas/ha");
@@ -2515,13 +2532,33 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
         if (num(prod.kgBolsa) > 0) u.push("bolsas/ha");
         if (num(prod.pms) > 0) u.push("semillas/ha");
       }
-      return u;
+      // Lo habitual primero: maíz en bolsas/ha, soja en kg/ha; las plantas después
+      return u.slice(2).concat(u.slice(0, 2));
     }
     return prod.unidad === "kg" ? ["kg/ha", "g/ha"] : ["l/ha", "cc/ha"];
   }
 
-  /** Convierte una dosis a la unidad base del producto. 0 si no se puede. */
-  function aBase(dosis, unidadDosis, prod) {
+  // Siembra (30/11): la densidad puede ir en plantas. Plantas/m → plantas/ha con
+  // la distancia entre surcos; plantas → semillas con el % de logro; y de ahí
+  // a kg (PMS) o bolsas (semillas por bolsa) como antes.
+  const SURCO_DEF = 52.5, LOGRO_DEF = 90;
+  const surcoDe = (o) => num((o || {}).surco) > 0 ? num(o.surco) : SURCO_DEF;
+  const logroDe = (o) => num((o || {}).logro) > 0 ? Math.min(100, num(o.logro)) : LOGRO_DEF;
+  /** Semillas/ha que pide una densidad en plantas (o: la orden, por el surco y el logro). */
+  function semillasHa(dosis, unidadDosis, o) {
+    const plHa = unidadDosis === "plantas/m" ? dosis * 1e6 / surcoDe(o) : dosis;
+    return plHa / (logroDe(o) / 100);
+  }
+  const esSiembra = (o) => /siembra/i.test((o || {}).labor || "");
+  /** «aplicación» o «siembra», para los textos de la orden. */
+  const laborTxt = (o) => esSiembra(o) ? "siembra" : "aplicación";
+  const Mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+  /** Convierte una dosis a la unidad base del producto. 0 si no se puede. o: la orden (surco y logro). */
+  function aBase(dosis, unidadDosis, prod, o) {
+    if (unidadDosis === "plantas/m" || unidadDosis === "plantas/ha") {
+      return aBase(semillasHa(dosis, unidadDosis, o || OT), "semillas/ha", prod);
+    }
     switch (unidadDosis) {
       case "cc/ha":
       case "g/ha":
@@ -2550,6 +2587,19 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     if (!prod) return "";
     if (prod.unidad === "bolsa") return Math.abs(cantidad) === 1 ? "bolsa" : "bolsas";
     return prod.unidad;
+  }
+
+  /** Debajo de la necesidad: qué son esas plantas en semillas, o qué dato falta para calcularlo. */
+  function notaPlantas(p, it, o) {
+    if (it.unidad !== "plantas/m" && it.unidad !== "plantas/ha") return "";
+    const d = num(it.dosis);
+    if (!d) return "";
+    const semHa = semillasHa(d, it.unidad, o);
+    const base = aBase(d, it.unidad, p, o);
+    const txt = (it.unidad === "plantas/m" ? fmt(d * 1e6 / surcoDe(o), 0) + " plantas/ha · " : "") +
+      fmt(semHa, 0) + " semillas/ha (logro " + fmt(logroDe(o), 0) + "%" + (it.unidad === "plantas/m" ? ", surco " + fmt(surcoDe(o), 1) + " cm" : "") + ")";
+    const falta = base > 0 ? "" : `<div style="font-size:10.5px;color:#be123c;font-weight:700">Para pasarlo a ${p.unidad === "bolsa" ? "bolsas falta «semillas por bolsa»" : "kg falta el PMS (peso de mil semillas)"} del producto: cargalo en Mis productos</div>`;
+    return `<div style="font-size:10.5px;color:#a16207;font-weight:400">${txt}</div>` + falta;
   }
 
   /** Equivalencia útil de una cantidad en base (ej. bolsas → semillas). */
@@ -3023,6 +3073,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
         <td class="num">
           <strong>${p ? fmt(a.nec, 2) + " " + unidadLabel(p, a.nec) : "—"}</strong>
           ${p && equivalencia(p, a.nec) ? `<div style="font-size:10.5px;color:#94a3b8;font-weight:400">${equivalencia(p, a.nec)}</div>` : ""}
+          ${p ? notaPlantas(p, it, OT) : ""}
         </td>
         <td class="num">${p && a.r.cant > 0.0001 ? `<strong>${fmt(a.r.cant, 2)} ${unidadLabel(p, a.r.cant)}</strong>
           <div style="font-size:10.5px;color:#64748b">${textoRetiro(p, a.r)}</div>
@@ -3152,6 +3203,14 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     const siembra = /siembra/i.test(OT.labor || "");
     $("campo-variedad").style.display = siembra ? "" : "none";
     $("ot-variedad").value = OT.variedad || "";
+    ["campo-surco", "campo-logro"].forEach((id) => { $(id).style.display = siembra ? "" : "none"; });
+    if (document.activeElement !== $("ot-surco")) $("ot-surco").value = surcoDe(OT);
+    if (document.activeElement !== $("ot-logro")) $("ot-logro").value = logroDe(OT);
+    // Los textos de la orden: aplicación o siembra
+    const L = laborTxt(OT);
+    $("ot-resumen-tit").textContent = "Resumen de la " + L;
+    $("ot-registro").textContent = "📄 Registro final de " + L;
+    $("ot-borrar-todo").textContent = "⛔ Borrar " + L;
     $("ot-mojado").value = OT.mojado;
     $("ot-tanque").value = OT.tanque;
     $("ot-obs").value = OT.obs;
@@ -3253,7 +3312,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     poner("ot-confirm", (estado === "transito" || estado === "reportada") && puedeEnZona("confirmarOT", zona),
           estado === "borrador" ? "Primero el retiro de producto: el producto tiene que salir del galpón"
             : estado === "aplicada" ? "La orden ya está aplicada" : "La aplicación la confirma " + ZONA_TXT(zona));
-    if ($("ot-confirm")) $("ot-confirm").textContent = estado === "reportada" ? "Confirmar la aplicación reportada" : "Confirmar aplicación";
+    if ($("ot-confirm")) $("ot-confirm").textContent = estado === "reportada" ? "Confirmar la " + laborTxt(OT) + " reportada" : "Confirmar " + laborTxt(OT);
     const conRetorno = estado === "aplicada" && OT.retorno === "pendiente";
     poner("ot-retorno", conRetorno && puedeEnZona("confirmarRetorno", zona),
           conRetorno ? "El retorno lo confirma " + ZONA_TXT(zona) : "No hay remanente esperando volver");
@@ -3444,9 +3503,9 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       return hecho(2) ? { pri: salida } : { pri: enviar, alt: salida };
     }
     if (estado === "transito" && faltaRetirar(o).length)
-      return { pri: Object.assign({}, salida, { txt: "Completar retiro" }), alt: { n: 4, txt: "Confirmar aplicación", btn: "ot-confirm", ok: puedeEnZona("confirmarOT", zona) } };
+      return { pri: Object.assign({}, salida, { txt: "Completar retiro" }), alt: { n: 4, txt: "Confirmar " + laborTxt(o), btn: "ot-confirm", ok: puedeEnZona("confirmarOT", zona) } };
     if (estado === "transito" || estado === "reportada")
-      return { pri: { n: 4, txt: "Confirmar aplicación", btn: "ot-confirm", ok: puedeEnZona("confirmarOT", zona), verde: true } };
+      return { pri: { n: 4, txt: "Confirmar " + laborTxt(o), btn: "ot-confirm", ok: puedeEnZona("confirmarOT", zona), verde: true } };
     if (estado === "aplicada" && o.retorno === "pendiente")
       return { pri: { n: 5, txt: "Confirmar retorno", btn: "ot-retorno", ok: puedeEnZona("confirmarRetorno", zona), verde: true } };
     return {};
@@ -3721,7 +3780,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   const fraccionDe = (it) => it.fraccion == null ? 1 : num(it.fraccion);
   const necesidadDe = (o, it) => {
     const p = prodById(it.prod);
-    return p ? aBase(num(it.dosis), it.unidad, p) * o.lotes.reduce((a, l) => a + num(l.ha), 0) * fraccionDe(it) : 0;
+    return p ? aBase(num(it.dosis), it.unidad, p, o) * o.lotes.reduce((a, l) => a + num(l.ha), 0) * fraccionDe(it) : 0;
   };
 
   /**
@@ -4267,18 +4326,18 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     const rem = filas.map((f, i) => rep && rep.rem && rep.rem[i] != null ? num(rep.rem[i]) : redondear(f.ret - usoEst(f)));
     const tocado = filas.map(() => !!rep);
 
-    abrirModal("Confirmar aplicación · " + OT.numero,
+    abrirModal("Confirmar " + laborTxt(OT) + " · " + OT.numero,
       (faltaRetirar(OT).length ? "Ojo: todavía falta retirar " + faltaRetirar(OT).map((x) => x.p.marca).join(", ") + ". Se confirma con lo que salió. " : "") +
       (rep ? "Reportado por " + nombreUsuario(rep.por) + ". Revisá y confirmá; podés corregir."
         : "Lo que salió del galpón es lo usado más lo que sobró. Confirmá o corregí el remanente."),
       `<div class="grid g2" style="margin-bottom:16px">
         <div class="field">
-          <label class="fl">Superficie realmente aplicada <span class="fu">ha</span></label>
+          <label class="fl">Superficie realmente ${esSiembra(OT) ? "sembrada" : "aplicada"} <span class="fu">ha</span></label>
           <input type="number" id="ci-ha" min="0" step="0.1" value="${haReal}" />
           <div class="fu" id="ci-ha-nota">Planificado: ${fmt(haPlan, 1)} ha</div>
         </div>
         <div class="field">
-          <label class="fl">Fecha de aplicación</label>
+          <label class="fl">Fecha de ${laborTxt(OT)}</label>
           <input type="date" id="ci-fecha" value="${esc((rep && rep.fecha) || OT.fecha)}" />
         </div>
         ${esSociedad(OT) ? `<div class="field">
@@ -4390,11 +4449,11 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       OT.haReal = haReal;
       OT.fechaAplicacion = fecha;
       OT.retorno = rem.some((r) => r > 0.0001) ? "pendiente" : "";
-      marcarPaso(OT, 4, "Aplicación confirmada" + (OT.retorno ? " · queda remanente" : " · se aplicó todo"));
+      marcarPaso(OT, 4, Mayus(laborTxt(OT)) + " confirmada" + (OT.retorno ? " · queda remanente" : " · se aplicó todo"));
       guardarOT("aplicada");
       cerrarModal();
       renderAll();
-      toast("Aplicación confirmada — stock dado de baja" + (OT.retorno ? " · falta confirmar el retorno de envases" : ""));
+      toast(Mayus(laborTxt(OT)) + " confirmada — stock dado de baja" + (OT.retorno ? " · falta confirmar el retorno de envases" : ""));
     });
 
     pintar();
@@ -4478,7 +4537,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       guardarOT("aplicada");
       cerrarModal();
       renderAll();
-      toast("Retorno confirmado. Ya está el registro final de aplicación: «📄 Registro final de aplicación»");
+      toast("Retorno confirmado. Ya está el registro final: «📄 Registro final de " + laborTxt(OT) + "»");
     });
     pintar();
   }
@@ -4685,18 +4744,19 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
 
     // Encabezado
     doc.setFont("helvetica", "bold"); doc.setFontSize(17); tinta();
-    doc.text("Orden " + OT.numero, M, y);
+    doc.text((esSiembra(OT) ? "Orden de siembra " : "Orden ") + OT.numero, M, y);
     doc.setFontSize(10); gris(); doc.text("I.Ag", ANCHO - M, y, { align: "right" });
     y += 8;
     if (OT.prueba) {
       doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(180, 83, 9);
-      doc.text("ORDEN DE PRUEBA · FICTICIA · NO APLICAR", M, y); tinta();
+      doc.text("ORDEN DE PRUEBA · FICTICIA · NO " + (esSiembra(OT) ? "SEMBRAR" : "APLICAR"), M, y); tinta();
       y += 7;
     }
     const datos = [
       ["Fecha", OT.fecha || "—"], ["Labor", OT.labor || "—"],
       ["Cultivo", OT.cultivo || cultivosDeLotes(OT).map((e) => e.cultivo).filter(Boolean).join(" / ") || "—"],
-    ].concat(/siembra/i.test(OT.labor || "") && OT.variedad ? [["Variedad", OT.variedad]] : []).concat([
+    ].concat(/siembra/i.test(OT.labor || "") && OT.variedad ? [["Variedad", OT.variedad]] : [])
+     .concat(esSiembra(OT) ? [["Surco", fmt(surcoDe(OT), 1) + " cm · logro " + fmt(logroDe(OT), 0) + "%"]] : []).concat([
       ["Zona", zona ? ZONAS[zona] || zona : "—"], ["Aplicador", OT.responsable || "—"],
     ]).concat(esSociedad(OT) ? [["Aporta", OT.aporta || "a definir"]] : []);
     doc.setFontSize(11.5);
@@ -4746,7 +4806,8 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     filas.forEach((a) => {
       const comprar = a.f.estado === "comprar" || a.f.estado === "elegir";
       const lineas = [
-        ["Dosis", fmt(num(a.it.dosis), 3) + " " + a.it.unidad],
+        [esSiembra(OT) ? "Densidad" : "Dosis", fmt(num(a.it.dosis), 3) + " " + a.it.unidad +
+          (/^plantas/.test(a.it.unidad) && num(a.it.dosis) ? " (" + fmt(semillasHa(num(a.it.dosis), a.it.unidad, OT), 0) + " semillas/ha)" : "")],
         ["Necesita", fmt(a.nec, 2) + " " + unidadLabel(a.p, a.nec)],
         ["Retirar", fmt(a.r.cant, 2) + " " + unidadLabel(a.p, a.r.cant)],
       ];
@@ -4877,7 +4938,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     };
 
     doc.setFont("helvetica", "bold"); doc.setFontSize(18); tinta();
-    doc.text("Registro final de aplicación · " + OT.numero, M, y);
+    doc.text("Registro final de " + laborTxt(OT) + " · " + OT.numero, M, y);
     doc.setFontSize(10); gris(); doc.text("I.Ag", ANCHO - M, y, { align: "right" });
     y += 7;
     const avisos = [];
@@ -4888,10 +4949,10 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
 
     const cultivo = OT.cultivo || cultivosDeLotes(OT).map((e) => e.cultivo).filter(Boolean).join(" / ") || "—";
     const datos = [
-      ["Fecha de aplicación", OT.fechaAplicacion || "—"], ["Orden emitida", OT.fecha || "—"],
+      ["Fecha de " + laborTxt(OT), OT.fechaAplicacion || "—"], ["Orden emitida", OT.fecha || "—"],
       ["Labor", OT.labor || "—"], ["Cultivo", cultivo + (OT.variedad ? " · " + OT.variedad : "")],
       ["Zona", zona ? ZONAS[zona] || zona : "—"], ["Aplicador", OT.responsable || "—"],
-      ["Superficie", fmt(haReal, 1) + " ha aplicadas" + (Math.abs(haReal - haPlan) > 0.05 ? " (planificadas " + fmt(haPlan, 1) + ")" : "")],
+      ["Superficie", fmt(haReal, 1) + (esSiembra(OT) ? " ha sembradas" : " ha aplicadas") + (Math.abs(haReal - haPlan) > 0.05 ? " (planificadas " + fmt(haPlan, 1) + ")" : "")],
     ].concat(esSociedad(OT) ? [["Aporta el insumo", OT.aporta || "—"]] : []);
     doc.setFontSize(11);
     datos.forEach(([k, v]) => {
@@ -5963,6 +6024,8 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
 
     // OT · encabezado
     $("ot-mojado").addEventListener("input", (e) => { OT.mojado = num(e.target.value); renderOTTotales(); });
+    $("ot-surco").addEventListener("input", (e) => { OT.surco = num(e.target.value); renderOT(); });
+    $("ot-logro").addEventListener("input", (e) => { OT.logro = num(e.target.value); renderOT(); });
     $("ot-tanque").addEventListener("input", (e) => { OT.tanque = num(e.target.value); renderOTTotales(); });
     $("ot-aplicador").addEventListener("change", () => {
       $("ot-responsable").style.display = $("ot-aplicador").value === "__otro" ? "" : "none";
@@ -5975,7 +6038,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
         OT[{ "ot-fecha": "fecha", "ot-campania": "campania", "ot-cultivo": "cultivo",
              "ot-labor": "labor", "ot-obs": "obs", "ot-aporta": "aporta" }[id]] = e.target.value;
         // La labor decide si se muestran caldo y tanques
-        if (id === "ot-labor") { renderOTTotales(); renderOTHeader(); }
+        if (id === "ot-labor") { renderOTTotales(); renderOTHeader(); renderOTProductos(); }
         if (id === "ot-cultivo") OT.cultivoAMano = true;   // elegido a mano: la planificación ya no lo cambia
       });
     });
@@ -6011,7 +6074,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     $("ot-print").addEventListener("click", () => { if (imprimirOT() !== false) pasoPDF("PDF para el aplicador"); });
     $("ot-registro").addEventListener("click", () => {
       if (OT.estado !== "aplicada") return imprimirRegistro();
-      marcarPaso(OT, 6, "Registro final de aplicación");
+      marcarPaso(OT, 6, "Registro final de " + laborTxt(OT));
       const g = S.ordenes.find((o) => o.id === OT.id);
       if (g) g.historial = OT.historial.slice();
       save(); renderHistorial();
@@ -6101,7 +6164,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   }
 
   // ── Init ───────────────────────────────────────────────────────────────
-  $("barra-usuario").innerHTML = window.IAgUsuario.barra("index.html?v=51");
+  $("barra-usuario").innerHTML = window.IAgUsuario.barra("index.html?v=52");
   load();
   vincularConRegistro();
   nuevaOT();
@@ -6127,6 +6190,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     const antes = OT.lotes.length;
     if (zR) OT.lotes = OT.lotes.filter((x) => !zonaDeLote(x.loteId) || zonaDeLote(x.loteId) === zR);
     if (OT.lotes.length < antes) toast("Se dejaron afuera " + (antes - OT.lotes.length) + " lote(s) de otra zona: una orden es de una sola zona");
+    if (receta.labor === "Siembra") OT.labor = "Siembra";
     LOTES_ARRIBA = new Set(OT.lotes.map((x) => x.loteId));
     sugerirCultivo();   // el cultivo presupuestado de los lotes tocados en el mapa
     try { localStorage.removeItem("iag_receta_pendiente"); } catch (e) { /* nada */ }

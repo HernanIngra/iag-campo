@@ -43,17 +43,21 @@
    *   depositos: nombres de las columnas de Lajitas («LYC», «BAYA CASAL», …)
    *   productos: [{nombre, tipo, unidad, lajitas: {columna: cant}, aporteLajitas, mistol}]
    */
-  function leer(valores) {
+  function leer(valores, opc) {
+    var semillas = !!(opc && opc.semillas);
     var filas = valores || [];
     var h = -1;
     for (var i = 0; i < filas.length; i++) {
-      if (slug(filas[i][0]) === "producto") { h = i; break; }
+      // «Producto» o «Producto (híbrido/variedad)» en la pestaña Semillas
+      if (/^producto(-|$)/.test(slug(filas[i][0]))) { h = i; break; }
     }
     if (h < 0) return { depositos: [], productos: [], error: "No encontré la fila de encabezado («Producto» en la columna A)" };
     var enc = filas[h].map(function (c) { return String(c || "").trim(); });
     var col = function (nombre) {
       var s = slug(nombre);
       for (var j = 0; j < enc.length; j++) if (slug(enc[j]) === s) return j;
+      // «Tipo (especie: maíz, soja, etc)» también es «Tipo»
+      for (j = 0; j < enc.length; j++) if (slug(enc[j]).indexOf(s + "-") === 0) return j;
       return -1;
     };
     var cTipo = col("Tipo"), cUnid = col("Unid"), cTotal = col("Total Tarpuy Lajitas");
@@ -68,8 +72,10 @@
       if (!nombre) return;
       var lajitas = {};
       deps.forEach(function (d) { var v = num(f[d.col]); if (v) lajitas[d.nombre] = v; });
+      var tipoTxt = cTipo >= 0 ? String(f[cTipo] == null ? "" : f[cTipo]).trim() : "";
       productos.push({
-        nombre: nombre, tipo: tipoDe(cTipo >= 0 ? f[cTipo] : ""), unidad: unidadDe(cUnid >= 0 ? f[cUnid] : ""),
+        nombre: nombre, tipo: semillas ? "Semilla" : tipoDe(tipoTxt), unidad: unidadDe(cUnid >= 0 ? f[cUnid] : ""),
+        especie: semillas ? tipoTxt : undefined,
         lajitas: lajitas, aporteLajitas: cAporte >= 0 ? num(f[cAporte]) : 0, mistol: cMistol >= 0 ? num(f[cMistol]) : 0,
       });
     });

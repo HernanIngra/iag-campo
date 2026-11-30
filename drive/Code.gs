@@ -167,7 +167,10 @@ function doGet(e) {
     // La fecha de modificación necesita permiso de Drive: si no está, va sin fecha
     let actualizado = "";
     try { actualizado = DriveApp.getFileById(STOCK_EXTERNO).getLastUpdated().toISOString(); } catch (err) { /* sin permiso de Drive */ }
-    return respuesta_({ ok: true, nombre: libro.getName(), hoja: h.getName(), actualizado: actualizado, valores: valores });
+    // La pestaña «Semillas» (30/11), con el mismo formato
+    const hs = libro.getSheetByName("Semillas");
+    const semillas = hs ? hs.getRange(1, 1, Math.max(1, hs.getLastRow()), Math.min(40, Math.max(1, hs.getLastColumn()))).getValues() : null;
+    return respuesta_({ ok: true, nombre: libro.getName(), hoja: h.getName(), actualizado: actualizado, valores: valores, semillas: semillas });
   }
 
   if (p.accion === "archivo") {
