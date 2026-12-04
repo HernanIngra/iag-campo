@@ -303,7 +303,7 @@
 <body>
 
 <header>
-  <a class="ir-inicio" href="index.html?v=52" title="Volver al inicio">⌂ Inicio</a>
+  <a class="ir-inicio" href="index.html?v=53" title="Volver al inicio">⌂ Inicio</a>
   <h1>Stock y Órdenes de Trabajo</h1>
   <p>Prototipo · datos en este navegador</p>
   <span class="spacer"></span>
@@ -1048,20 +1048,20 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
 <!-- Registro Nacional de Terapéutica Vegetal (SENASA).
      Los genera tools/fetch_senasa_catalogo.py. Si no están,
      el módulo sigue andando con el catálogo semilla. -->
-<script src="usuario.js?v=52"></script>
-<script src="campania.js?v=52"></script>
-<script src="stock-externo.js?v=52"></script>
-<script src="vendor/jspdf/jspdf.umd.min.js?v=52"></script>
-<script src="vendor/jspdf/jspdf.plugin.autotable.min.js?v=52"></script>
-<script src="lotes-tarpuy.js?v=52" onerror="window.LOTES_FALTA=true"></script>
-<script src="aplicaciones-tarpuy.js?v=52" onerror="window.APLIC_FALTA=true"></script>
-<script src="campos-tarpuy.js?v=52"></script>
-<script src="senasa-catalogo.js?v=52" onerror="window.SENASA_FALTA=true"></script>
-<script src="senasa-dosis.js?v=52" onerror="window.SENASA_DOSIS_FALTA=true"></script>
+<script src="usuario.js?v=53"></script>
+<script src="campania.js?v=53"></script>
+<script src="stock-externo.js?v=53"></script>
+<script src="vendor/jspdf/jspdf.umd.min.js?v=53"></script>
+<script src="vendor/jspdf/jspdf.plugin.autotable.min.js?v=53"></script>
+<script src="lotes-tarpuy.js?v=53" onerror="window.LOTES_FALTA=true"></script>
+<script src="aplicaciones-tarpuy.js?v=53" onerror="window.APLIC_FALTA=true"></script>
+<script src="campos-tarpuy.js?v=53"></script>
+<script src="senasa-catalogo.js?v=53" onerror="window.SENASA_FALTA=true"></script>
+<script src="senasa-dosis.js?v=53" onerror="window.SENASA_DOSIS_FALTA=true"></script>
 <!-- Cultivares INASE, lo genera tools/build_semillas_catalogo.py -->
-<script src="semillas-catalogo.js?v=52" onerror="window.INASE_FALTA=true"></script>
-<script src="hojas.js?v=52"></script>
-<script src="nube.js?v=52"></script>
+<script src="semillas-catalogo.js?v=53" onerror="window.INASE_FALTA=true"></script>
+<script src="hojas.js?v=53"></script>
+<script src="nube.js?v=53"></script>
 
 <script>
 (function () {
@@ -1113,6 +1113,8 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     dec = dec === undefined ? (Math.abs(n) < 10 && n !== 0 ? 2 : Math.abs(n) < 1000 ? 1 : 0) : dec;
     return n.toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
   }
+  /** Envase o cantidad en envases: hasta 2 decimales, sin ceros de más (0,35 · 20 · 2,5). */
+  const fmtEnv = (n) => { const c = Math.round(n * 100); return fmt(c / 100, c % 100 === 0 ? 0 : c % 10 === 0 ? 1 : 2); };
   const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
   const hoy = () => new Date().toISOString().slice(0, 10);
 
@@ -1750,7 +1752,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
           </div>
           <div class="field">
             <label class="fl">Tamaño del envase <span class="fu">opcional</span></label>
-            <input type="number" id="fp-envase" min="0" step="0.5" value="${p.envase || ""}" placeholder="Ej: 20" />
+            <input type="number" id="fp-envase" min="0" step="0.01" value="${p.envase || ""}" placeholder="Ej: 20" />
           </div>
         </div>
         <div class="hint">
@@ -2928,7 +2930,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   /** Texto corto de cuánto se retira: «3 × 20 L» o «7 L abierto + 2 × 20 L». */
   function textoRetiro(p, r) {
     const partes = (r.abiertos || []).map((x) => fmt(x.cant, 2) + " " + p.unidad + " del " + nombreRincon(x.dep));
-    if (r.envases > 0) partes.push(r.envases + " × " + fmt(r.envase, 0) + " " + p.unidad);
+    if (r.envases > 0) partes.push(r.envases + " × " + fmtEnv(r.envase) + " " + p.unidad);
     return partes.join(" + ");
   }
 
@@ -2942,7 +2944,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   function textoComprar(p, falta) {
     const e = enEnvases(p, falta);
     return e.envases
-      ? "COMPRAR " + fmt(e.cant, e.cant % 1 ? 1 : 0) + " " + unidadLabel(p, e.cant) + " · " + e.envases + " × " + fmt(e.envase, 0) + " " + p.unidad
+      ? "COMPRAR " + fmtEnv(e.cant) + " " + unidadLabel(p, e.cant) + " · " + e.envases + " × " + fmtEnv(e.envase) + " " + p.unidad
       : "COMPRAR " + fmt(falta, 2) + " " + unidadLabel(p, falta);
   }
 
@@ -2967,11 +2969,11 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     if (!p || esSemilla(p)) return "";
     const env = envaseDe(p);
     if (env && !EDITANDO_ENVASE.has(p.id)) {
-      return `<button class="dosis-link" data-env-editar="${p.id}">📦 Envase: ${fmt(env, env % 1 ? 1 : 0)} ${esc(p.unidad)} · corregir</button>`;
+      return `<button class="dosis-link" data-env-editar="${p.id}">📦 Envase: ${fmtEnv(env)} ${esc(p.unidad)} · corregir</button>`;
     }
     const sug = env ? p.unidad : (S.movimientos.some((m) => m.prod === p.id) ? p.unidad : unidadSugerida(p));
     return `<div class="pide-envase">${env ? "Envase de este producto:" : "Falta el envase de este producto:"}
-      <input type="number" min="0" step="0.5" placeholder="20" value="${env || ""}" data-env-cant="${p.id}" />
+      <input type="number" min="0" step="0.01" placeholder="20" value="${env || ""}" data-env-cant="${p.id}" />
       <select data-env-uni="${p.id}"><option ${sug === "L" ? "selected" : ""}>L</option><option ${sug === "kg" ? "selected" : ""}>kg</option></select>
       <button class="btn btn-ghost btn-sm" data-env-ok="${p.id}">Guardar</button>
       ${env ? `<button class="link" data-env-cancelar="${p.id}">cancelar</button>` : ""}</div>`;
@@ -2992,7 +2994,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       p.envase = env;
       EDITANDO_ENVASE.delete(id);
       save(); alTerminar();
-      toast("«" + p.marca + "»: envase de " + fmt(env, env % 1 ? 1 : 0) + " " + p.unidad);
+      toast("«" + p.marca + "»: envase de " + fmtEnv(env) + " " + p.unidad);
     }));
   }
 
@@ -4501,7 +4503,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
           <td class="num"><input type="number" min="0" max="${f.esp}" step="0.01" value="${volvio[i]}" data-vol="${i}" style="text-align:right" />
             ${falta > 0.0001 ? `<div style="font-size:10.5px;color:#be123c">${fmt(falta, 2)} no volvió: se da como usado</div>` : ""}</td>
           <td style="font-size:12px">${env > 0
-            ? (enteros ? enteros + " cerrado(s) de " + fmt(env, 0) + " " + f.p.unidad : "") + (enteros && resto > 0.0001 ? " + " : "") +
+            ? (enteros ? enteros + " cerrado(s) de " + fmtEnv(env) + " " + f.p.unidad : "") + (enteros && resto > 0.0001 ? " + " : "") +
               (resto > 0.0001 ? '<span style="color:#b45309;font-weight:700">1 abierto con ' + fmt(resto, 2) + " " + f.p.unidad + " → " + esc(nombreRincon(depById(rinconDe(destino[i])))) + "</span>" : "")
             : "sin control de envase"}</td>
           <td><select data-dest="${i}" style="font-size:12px;padding:4px 6px">${opcionesDep(destino[i])}</select></td>
@@ -4583,7 +4585,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
           <td class="num">${fmt(x.nec, 2)} ${unidadLabel(x.p, x.nec)}</td>
           <td class="num" style="color:#94a3b8">${fmt(x.hay, 2)}${x.dep ? " · " + esc(x.dep.nombre) : ""}</td>
           <td class="num" style="color:#be123c;font-weight:800">${fmt(x.pedir, 2)} ${unidadLabel(x.p, x.pedir)}
-            ${envaseDe(x.p) > 0 ? `<div style="font-size:10.5px;color:#94a3b8;font-weight:400">${Math.round(x.pedir / envaseDe(x.p))} × ${fmt(envaseDe(x.p), 0)} ${x.p.unidad}</div>` : ""}</td>
+            ${envaseDe(x.p) > 0 ? `<div style="font-size:10.5px;color:#94a3b8;font-weight:400">${Math.round(x.pedir / envaseDe(x.p))} × ${fmtEnv(envaseDe(x.p))} ${x.p.unidad}</div>` : ""}</td>
         </tr>`).join("")}</tbody>
       </table></div>
       <div class="hint" style="margin-top:12px">Queda registrado para Oficina. No reserva ni descuenta stock.</div>
@@ -6164,7 +6166,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   }
 
   // ── Init ───────────────────────────────────────────────────────────────
-  $("barra-usuario").innerHTML = window.IAgUsuario.barra("index.html?v=52");
+  $("barra-usuario").innerHTML = window.IAgUsuario.barra("index.html?v=53");
   load();
   vincularConRegistro();
   nuevaOT();
