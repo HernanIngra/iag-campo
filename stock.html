@@ -1545,13 +1545,17 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   }
 
   /** Un producto de la planilla «Stock Tarpuy» que no estaba en mis productos. */
+  const yaDePlanilla = (x) => S.catalogo.find((p) => slug(p.marca) === slug(x.marca) || (p.planilla && slug(p.planilla) === slug(x.marca)));
   function adoptarDePlanilla(x) {
-    const ya = S.catalogo.find((p) => slug(p.marca) === slug(x.marca));
+    const ya = yaDePlanilla(x);
     if (ya) return ya;
+    const sem = x.tipo === "Semilla";
     const nuevo = {
       id: "cat-" + slug(x.marca), marca: x.marca, pa: "", tipo: x.tipo || "Otro", unidad: x.unidad || "L",
-      dosis: 0, min: 0, precio: 0, envase: ENVASE_HABITUAL[x.unidad] || 0,
+      dosis: 0, min: 0, precio: 0, envase: sem ? 0 : ENVASE_HABITUAL[x.unidad] || 0,
     };
+    // Semilla: la especie sale del nombre; el tamaño de bolsa queda para cargar
+    if (sem) Object.assign(nuevo, { especie: especieDeNombre(x.marca), semillero: "", semBolsa: 0, kgBolsa: 0, pms: 0 });
     S.catalogo.push(nuevo);
     save();
     return nuevo;
@@ -1576,10 +1580,39 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
   // acá, pero el resto varía por semillero, así que se dejan en blanco antes
   // que inventar un número que después se arrastra a los cálculos.
   const SEMILLA_DEFECTOS = {
-    "Maíz":  { unidad: "bolsa", semBolsa: 80000, kgBolsa: 0 },
-    "Soja":  { unidad: "kg",    semBolsa: 0,     kgBolsa: 40 },
-    "Trigo": { unidad: "kg",    semBolsa: 0,     kgBolsa: 40 },
+    // 15/12: sólo cómo se cuenta el stock. El tamaño de bolsa no va por defecto
+    // (no todas traen 80.000 semillas): se carga en la orden o en Mis productos.
+    "Maíz":  { unidad: "bolsa", semBolsa: 0, kgBolsa: 0 },
+    "Soja":  { unidad: "kg",    semBolsa: 0, kgBolsa: 0 },
+    "Trigo": { unidad: "kg",    semBolsa: 0, kgBolsa: 0 },
   };
+
+  /**
+   * La primera vez que se elige una semilla de la planilla («Sem maiz P 2297»),
+   * se recomienda guardarla con el nombre del INASE («P2297PWU»): queda unida a
+   * la fila de la planilla (stock) y al catálogo (especie, semillero).
+   */
+  function proponerInase(x, cands, listo) {
+    abrirModal("Nombre en el INASE", "Primera vez que se usa «" + x.marca + "»",
+      `<p style="margin:0 0 10px">En el catálogo del INASE este híbrido figura como:</p>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${cands.map((c, i) => `<button class="btn btn-green" data-inase="${i}" style="text-align:left">
+          Usar <strong>${esc(c.c)}</strong> <span style="font-weight:400">· ${esc(c.e)}${c.s ? " · " + esc(c.s) : ""}</span></button>`).join("")}
+        <button class="btn btn-ghost" id="inase-no">Seguir con «${esc(x.marca)}»</button>
+      </div>
+      <div class="hint" style="margin-top:10px">Recomendado: con el nombre del INASE la semilla queda unida a las dos fuentes.
+        El stock se sigue leyendo de la fila «${esc(x.marca)}» de la planilla.</div>`);
+    $("modal-body").querySelectorAll("[data-inase]").forEach((b) => b.addEventListener("click", () => {
+      const c = cands[+b.dataset.inase];
+      const prod = adoptarSemilla({ marca: c.c, pa: c.e + (c.s ? " · " + c.s : ""), especie: c.e, semillero: c.s, anio: c.y });
+      prod.planilla = x.marca;
+      if (x.unidad) prod.unidad = x.unidad;   // el stock se cuenta como en la planilla
+      save();
+      cerrarModal();
+      listo(prod);
+    }));
+    $("inase-no").addEventListener("click", () => { const prod = adoptarDePlanilla(x); cerrarModal(); listo(prod); });
+  }
 
   /** Copia un cultivar del catálogo INASE a mis productos. */
   function adoptarSemilla(c) {
@@ -1679,7 +1712,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     const tipos = ["Semilla", "Herbicida", "Fungicida", "Insecticida", "Curasemilla",
                    "Inoculante", "Fertilizante", "Coadyuvante", "Acaricida", "Otro"];
     const especies = ["Maíz", "Soja", "Trigo", "Sorgo", "Poroto", "Girasol", "Garbanzo", "Mungo",
-                      "Alfalfa", "Cebada", "Avena", "Maní", "Otro"];
+                      "Chía", "Vicia", "Brachiaria", "Alfalfa", "Cebada", "Avena", "Maní", "Arveja", "Otro"];
 
     abrirModal(esNuevo ? "Cargar producto a mano" : "Editar " + p.marca,
       esNuevo ? "Para semilla propia, materiales que no figuran en el catálogo, o bolsas fuera de estándar" : "",
@@ -1909,6 +1942,10 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       const it = items[i];
       if (!it) return;
       let prod = it.p, nuevo = false;
+      if (it.planilla && it.p.tipo === "Semilla" && !yaDePlanilla(it.p)) {
+        const cands = inaseParaPlanilla(it.p.marca);
+        if (cands.length) { cerrar(); proponerInase(it.p, cands, (pr) => onPick(pr, true)); return; }
+      }
       if (it.planilla) { prod = adoptarDePlanilla(it.p); nuevo = true; }
       else if (it.origen === "senasa") { prod = adoptarProducto(it.p); nuevo = true; }
       else if (it.origen === "inase") { prod = adoptarSemilla(it.p); nuevo = true; }
@@ -2241,11 +2278,52 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     return m ? parseFloat(m[1].replace(",", ".")) : null;
   }
   let EXT_BASE = new Map();   // activoBase → [nombres de la planilla]
+
+  // ── Semillas (15/12): la planilla las nombra «Sem maiz P 2297», el INASE
+  // «P2297PWU». Se unen por el código del híbrido (letras + número) y la especie.
+  const ESPECIES_NOMBRE = [
+    [/\bmaiz\b/g, "Maíz"], [/\bsoja\b/g, "Soja"], [/\btrigo\b/g, "Trigo"], [/\bsorgo\b/g, "Sorgo"],
+    [/\bgirasol\b/g, "Girasol"], [/\bchia\b/g, "Chía"], [/\bvicia\b/g, "Vicia"], [/\bbrachiaria\b/g, "Brachiaria"],
+    [/\bmungo\b/g, "Mungo"], [/\b(poroto|por)\b/g, "Poroto"], [/\bgarbanzo\b/g, "Garbanzo"], [/\bcebada\b/g, "Cebada"],
+    [/\bavena\b/g, "Avena"], [/\balfalfa\b/g, "Alfalfa"], [/\bmani\b/g, "Maní"], [/\barveja\b/g, "Arveja"],
+  ];
+  /** «Sem maiz DK 7702» → «Maíz». "" si el nombre no dice la especie. */
+  function especieDeNombre(t) {
+    const s = sinAcentos(t);
+    for (const [re, e] of ESPECIES_NOMBRE) { re.lastIndex = 0; if (re.test(s)) return e; }
+    return "";
+  }
+  /** «Sem maiz P 2297» y «P2297PWU» → «p2297»; «K 7510 VIP3» → «k7510». Sin número, "". */
+  function codigoSemilla(t) {
+    let s = sinAcentos(t).replace(/\b(sem|semilla|semillas|de)\b/g, " ");
+    for (const [re] of ESPECIES_NOMBRE) s = s.replace(re, " ");
+    const m = s.replace(/[^a-z0-9]/g, "").match(/^([a-z]{0,4})(\d{3,})/);
+    return m ? m[1] + m[2] : "";
+  }
+  /** La fila de semilla de la planilla que es el mismo híbrido que p (una sola, si no ""). */
+  function filaSemilla(p) {
+    const cod = codigoSemilla(p.marca);
+    if (!cod || !EXT) return "";
+    const esp = p.especie || especieDeNombre(p.pa);
+    const c = EXT.productos.filter((x) => x.tipo === "Semilla" && codigoSemilla(x.nombre) === cod &&
+      (!esp || !especieDeNombre(x.nombre) || especieDeNombre(x.nombre) === esp));
+    return c.length === 1 ? c[0].nombre : "";
+  }
+  /** Los cultivares del INASE que son el mismo híbrido que una fila de la planilla. */
+  function inaseParaPlanilla(nombre) {
+    const cod = codigoSemilla(nombre);
+    if (!cod) return [];
+    const esp = especieDeNombre(nombre);
+    return SEMILLAS.filter((c) => (!esp || c.e === esp) && codigoSemilla(c.c) === cod).slice(0, 6);
+  }
+
   function filaPlanilla(p) {
     if (!EXT || !p) return "";
     if (typeof p === "string") return EXT_IDX[slug(p)] ? p : "";
     let r = "";
+    if (p.planilla && EXT_IDX[slug(p.planilla)]) return p.planilla;
     if (EXT_IDX[slug(p.marca)]) r = p.marca;
+    else if (esSemilla(p)) r = filaSemilla(p);
     else if (p.pa && EXT_IDX[slug(p.pa)]) r = p.pa;
     else if (p.pa) {
       const cands = EXT_BASE.get(activoBase(p.pa)) || [];
@@ -2494,8 +2572,11 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
    */
   function envaseDe(p) {
     if (!p) return 0;
+    // 15/12: la semilla por kilo (mungo, soja, vicia…) es a granel: se retira
+    // sólo lo que se va a usar. Aunque tenga envase o kg por bolsa cargados
+    // (los kg por bolsa siguen sirviendo para la densidad en bolsas/ha).
+    if (esSemilla(p) && p.unidad === "kg") return 0;
     if (num(p.envase) > 0) return num(p.envase);
-    if (esSemilla(p) && p.unidad === "kg" && num(p.kgBolsa) > 0) return num(p.kgBolsa);
     return 0;
   }
 
@@ -2600,7 +2681,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     const base = aBase(d, it.unidad, p, o);
     const txt = (it.unidad === "plantas/m" ? fmt(d * 1e6 / surcoDe(o), 0) + " plantas/ha · " : "") +
       fmt(semHa, 0) + " semillas/ha (logro " + fmt(logroDe(o), 0) + "%" + (it.unidad === "plantas/m" ? ", surco " + fmt(surcoDe(o), 1) + " cm" : "") + ")";
-    const falta = base > 0 ? "" : `<div style="font-size:10.5px;color:#be123c;font-weight:700">Para pasarlo a ${p.unidad === "bolsa" ? "bolsas falta «semillas por bolsa»" : "kg falta el PMS (peso de mil semillas)"} del producto: cargalo en Mis productos</div>`;
+    const falta = base > 0 ? "" : `<div style="font-size:10.5px;color:#be123c;font-weight:700">Para pasarlo a ${p.unidad === "bolsa" ? "bolsas falta «semillas por bolsa»" : "kg falta el PMS (peso de mil semillas)"} del producto: cargalo debajo del nombre de la semilla</div>`;
     return `<div style="font-size:10.5px;color:#a16207;font-weight:400">${txt}</div>` + falta;
   }
 
@@ -2998,6 +3079,52 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
     }));
   }
 
+  /**
+   * Tamaño de bolsa de una semilla (15/12): se pide en la orden si falta y se
+   * puede corregir siempre. Por bolsa: semillas por bolsa. Por kilo: kg por
+   * bolsa y PMS. Casilleros de texto: aceptan coma en el iPhone.
+   */
+  const EDITANDO_BOLSA = new Set();
+  const numTxt = (v) => { const n = parseFloat(String(v || "").trim().replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
+  function htmlBolsa(p) {
+    if (!p || !esSemilla(p)) return "";
+    const porBolsa = p.unidad === "bolsa";
+    const tiene = porBolsa ? num(p.semBolsa) > 0 : num(p.kgBolsa) > 0 || num(p.pms) > 0;
+    if (tiene && !EDITANDO_BOLSA.has(p.id)) {
+      const txt = porBolsa ? "Bolsa de " + fmt(num(p.semBolsa), 0) + " semillas"
+        : [num(p.kgBolsa) > 0 ? "Bolsa de " + fmt(num(p.kgBolsa), 1) + " kg" : "", num(p.pms) > 0 ? "PMS " + fmt(num(p.pms), 1) + " g" : ""].filter(Boolean).join(" · ");
+      return `<button class="dosis-link" data-bolsa-editar="${p.id}">🌱 ${txt} · corregir</button>`;
+    }
+    const campo = (k, lab, val, modo, ph) => `<label style="display:flex;align-items:center;gap:5px;font-size:11.5px">${lab}
+      <input type="text" inputmode="${modo}" autocomplete="off" data-bolsa-${k}="${p.id}" value="${val > 0 ? String(val).replace(".", ",") : ""}" placeholder="${ph}" style="width:96px;text-align:right" /></label>`;
+    return `<div class="pide-envase">${tiene ? "Tamaño de bolsa:" : porBolsa ? "Falta cuántas semillas trae la bolsa:" : "Falta el tamaño de bolsa o el PMS:"}
+      ${porBolsa ? campo("sem", "semillas por bolsa", num(p.semBolsa), "numeric", "Ej: 80000")
+                 : campo("kg", "kg por bolsa", num(p.kgBolsa), "decimal", "Ej: 40") + campo("pms", "PMS (g)", num(p.pms), "decimal", "Ej: 160")}
+      <button class="btn btn-ghost btn-sm" data-bolsa-ok="${p.id}">Guardar</button>
+      ${tiene ? `<button class="link" data-bolsa-cancelar="${p.id}">cancelar</button>` : ""}</div>`;
+  }
+  function bindBolsa(cont, alTerminar) {
+    cont.querySelectorAll("[data-bolsa-editar]").forEach((b) => b.addEventListener("click", () => { EDITANDO_BOLSA.add(b.dataset.bolsaEditar); alTerminar(); }));
+    cont.querySelectorAll("[data-bolsa-cancelar]").forEach((b) => b.addEventListener("click", () => { EDITANDO_BOLSA.delete(b.dataset.bolsaCancelar); alTerminar(); }));
+    cont.querySelectorAll("[data-bolsa-ok]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.bolsaOk, p = prodById(id);
+      if (!p) return;
+      const v = (k) => { const el = cont.querySelector("[data-bolsa-" + k + '="' + id + '"]'); return el ? numTxt(el.value) : null; };
+      if (p.unidad === "bolsa") {
+        const sem = Math.round(v("sem") || 0);
+        if (sem <= 0) return toast("Poné cuántas semillas trae la bolsa (ej. 80000)");
+        p.semBolsa = sem;
+      } else {
+        const kg = v("kg") || 0, pms = v("pms") || 0;
+        if (kg <= 0 && pms <= 0) return toast("Poné los kg por bolsa o el PMS");
+        p.kgBolsa = kg; p.pms = pms;
+      }
+      EDITANDO_BOLSA.delete(id);
+      save(); alTerminar();
+      toast("«" + p.marca + "»: datos de la bolsa guardados");
+    }));
+  }
+
   /** Opciones del selector de origen: primero la zona de la orden, después el resto. */
   function opcionesOrigen(it, zona, elegido) {
     const opt = (d) => {
@@ -3064,7 +3191,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
           ${p ? (usosDe(p).length
                   ? `<button class="dosis-link" data-dosis-ver="${i}">Ver ${usosDe(p).length} dosis de registro →</button>`
                   : '<div class="dosis-no">Sin dosis de registro publicadas</div>') : ""}
-          ${htmlEnvase(p)}
+          ${htmlEnvase(p)}${htmlBolsa(p)}
         </td>
         <td><input type="number" min="0" step="0.001" inputmode="decimal" value="${it.dosis}" data-dosis="${i}" class="in-dosis" /></td>
         <td>
@@ -3143,6 +3270,7 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       OT.items.splice(+b.dataset.del, 1); renderOT();
     }));
     bindEnvase(body, renderOT);
+    bindBolsa(body, renderOT);
   }
 
   function renderOTTotales() {
