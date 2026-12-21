@@ -575,6 +575,12 @@
 
       <div class="hint" id="ot-estado-nota" style="margin-top:12px"></div>
       <!-- Los pasos de la orden, en el orden en que se hacen (17/11) -->
+      <!-- El PDF para el aplicador va simple: qué falta y qué vuelve, sólo si se tildan (21/12) -->
+      <div class="hint" style="margin-top:10px;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+        <span>En el PDF para el aplicador incluir:</span>
+        <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ot-pdf-falta" style="width:auto" /> Qué falta (comprar)</label>
+        <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ot-pdf-vuelve" style="width:auto" /> Qué vuelve</label>
+      </div>
       <div class="btn-row pasos-ot">
         <button class="btn btn-ghost" id="ot-save" data-paso="1">Guardar orden</button>
         <button class="btn btn-ghost" id="ot-print" data-paso="2">📄 PDF para el aplicador</button>
@@ -4943,9 +4949,12 @@ Amistar Xtra,Azoxistrobina 20% + Ciproconazole 8%,Fungicida,L,0.3"></textarea>
       ];
       const detalle = textoRetiro(a.p, a.r);
       if (detalle) lineas.push(["", detalle]);
-      lineas.push(comprar ? ["Falta", textoComprar(a.p, a.f.falta)]
-                          : ["Sale de", (a.f.dep ? a.f.dep.nombre : "—") + (a.f.estado === "traer" ? " (otra zona)" : "")]);
-      if (a.r.vuelve > 0.0001) lineas.push(["Vuelve", "~" + fmt(a.r.vuelve, 2) + " " + a.p.unidad]);
+      // Qué falta y qué vuelve: sólo si se tildó (por defecto el PDF va simple)
+      const conFalta = !!($("ot-pdf-falta") && $("ot-pdf-falta").checked);
+      const conVuelve = !!($("ot-pdf-vuelve") && $("ot-pdf-vuelve").checked);
+      if (comprar) { if (conFalta) lineas.push(["Falta", textoComprar(a.p, a.f.falta)]); }
+      else lineas.push(["Sale de", (a.f.dep ? a.f.dep.nombre : "—") + (a.f.estado === "traer" ? " (otra zona)" : "")]);
+      if (conVuelve && a.r.vuelve > 0.0001) lineas.push(["Vuelve", "~" + fmt(a.r.vuelve, 2) + " " + a.p.unidad]);
       const alto = 8 + lineas.reduce((h, l) => h + 5.5 * doc.splitTextToSize(l[1], UTIL - 22).length, 0) + 3;
       espacio(alto);
       doc.setFont("helvetica", "bold"); doc.setFontSize(13); tinta();
